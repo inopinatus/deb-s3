@@ -19,7 +19,7 @@ describe Deb::S3::Lock do
 
 # describe :lock do
 #   it 'creates a lock file' do
-#     mock = MiniTest::Mock.new
+#     mock = Minitest::Mock.new
 #     mock.expect(:call, nil, 4.times.map {Object})
 #     Deb::S3::Utils.stub :s3_store, mock do
 #       Deb::S3::Lock.lock("stable")
@@ -30,7 +30,7 @@ describe Deb::S3::Lock do
 
   describe :unlock do
     it 'deletes the lock file' do
-      mock = MiniTest::Mock.new
+      mock = Minitest::Mock.new
       mock.expect(:call, nil, [String])
       mock.expect(:call, nil, [String])
       Deb::S3::Utils.stub :s3_remove, mock do
@@ -42,7 +42,7 @@ describe Deb::S3::Lock do
 
   describe :current do
     before :each do
-      mock = MiniTest::Mock.new
+      mock = Minitest::Mock.new
       mock.expect(:call, "alex@localhost", [String])
       Deb::S3::Utils.stub :s3_read, mock do
         @lock = Deb::S3::Lock.current("stable")

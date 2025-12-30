@@ -15,10 +15,11 @@ Gem::Specification.new do |gem|
 
   gem.files = Dir["**/*"].select { |d| d =~ %r{^(README|bin/|ext/|lib/)} }
 
-  gem.required_ruby_version = '>= 2.7.0'
+  gem.required_ruby_version = '>= 3.3'
 
   gem.add_dependency "thor",    "~> 1"
   gem.add_dependency "aws-sdk-s3", "~> 1"
+  gem.add_dependency "rexml", "~> 3"
   gem.add_development_dependency "minitest", "~> 5"
-  gem.add_development_dependency "rake", "~> 11"
+  gem.add_development_dependency "rake", "~> 13"
 end
