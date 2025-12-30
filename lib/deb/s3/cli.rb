@@ -11,6 +11,7 @@ require "deb/s3/manifest"
 require "deb/s3/package"
 require "deb/s3/release"
 require "deb/s3/lock"
+require "deb/s3/kms"
 
 class Deb::S3::CLI < Thor
   class_option :bucket,
@@ -89,8 +90,9 @@ class Deb::S3::CLI < Thor
   :repeatable => true,
   :desc       => "GPG Sign the Release file when uploading a package, " +
     "or when verifying it after removing a package. " +
-    "Use --sign with your GPG key ID to use a specific key (--sign=6643C242C18FE05B)." +
-    "Can be specified multiple times for multiple singing keys."
+    "Use --sign with your GPG key ID to use a specific key (--sign=6643C242C18FE05B). " +
+    "Can be specified multiple times for multiple signing keys. " +
+    "To use AWS KMS instead of GPG, specify the ARN (--sign=arn:aws:kms:...)."
 
   class_option :gpg_options,
   :default => "",
@@ -164,7 +166,7 @@ class Deb::S3::CLI < Thor
     end
 
     # configure AWS::S3
-    configure_s3_client
+    configure_clients
 
     begin
       if options[:lock]
@@ -278,7 +280,7 @@ class Deb::S3::CLI < Thor
   :desc     => "The architecture of the package in the APT repository."
 
   def list
-    configure_s3_client
+    configure_clients
 
     release = Deb::S3::Release.retrieve(options[:codename])
     archs = release.architectures
@@ -323,7 +325,7 @@ class Deb::S3::CLI < Thor
       error "You must specify the architecture of the package to show."
     end
 
-    configure_s3_client
+    configure_clients
 
     # retrieve the existing manifests
     manifest = Deb::S3::Manifest.retrieve(options[:codename], component, arch,
@@ -401,7 +403,7 @@ class Deb::S3::CLI < Thor
       log "Versions to copy: #{versions.join(', ')}"
     end
 
-    configure_s3_client
+    configure_clients
 
     begin
       if options[:lock]
@@ -496,7 +498,7 @@ class Deb::S3::CLI < Thor
       error("You must specify the architecture of the package to remove.")
     end
 
-    configure_s3_client
+    configure_clients
 
     begin
       if options[:lock]
@@ -566,7 +568,7 @@ class Deb::S3::CLI < Thor
   :desc     => "Whether to fix problems in manifests when verifying."
 
   def verify
-    configure_s3_client
+    configure_clients
 
     log("Retrieving existing manifests")
     release = Deb::S3::Release.retrieve(options[:codename], options[:origin], options[:suite])
@@ -610,7 +612,7 @@ class Deb::S3::CLI < Thor
     "to prevent simultaneous updates "
 
   def clean
-    configure_s3_client
+    configure_clients
 
     begin
       if options[:lock]
@@ -686,6 +688,20 @@ class Deb::S3::CLI < Thor
     end
   end
 
+  desc "kms-public-key ARN", "Print the ASCII-armored PGP public key for the given KMS key ARN."
+  map "kms-public-key" => :kms_public_key
+
+  def kms_public_key(key_arn)
+    Deb::S3::Kms.configure(options)
+
+    if key_arn.nil? || key_arn.strip.empty?
+      error("Please specify a KMS key ARN.")
+    end
+
+    kms = Deb::S3::Kms.new(key_arn)
+    $stdout.puts kms.public_key_armor
+  end
+
   private
 
   def component
@@ -730,6 +746,11 @@ class Deb::S3::CLI < Thor
     static_credentials[:session_token]     = session_token     if session_token
 
     static_credentials
+  end
+
+  def configure_clients
+    configure_s3_client
+    Deb::S3::Kms.configure(options)
   end
 
   def configure_s3_client

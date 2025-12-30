@@ -2,6 +2,7 @@ PATH
   remote: .
   specs:
     deb-s3 (25.3.0)
+      aws-sdk-kms (~> 1)
       aws-sdk-s3 (~> 1)
       rexml (~> 3)
       thor (~> 1)

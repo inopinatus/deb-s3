@@ -19,6 +19,7 @@ Gem::Specification.new do |gem|
 
   gem.add_dependency "thor",    "~> 1"
   gem.add_dependency "aws-sdk-s3", "~> 1"
+  gem.add_dependency "aws-sdk-kms", "~> 1"
   gem.add_dependency "rexml", "~> 3"
   gem.add_development_dependency "minitest", "~> 5"
   gem.add_development_dependency "rake", "~> 13"

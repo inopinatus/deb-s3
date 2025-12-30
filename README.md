@@ -2,7 +2,11 @@
 
 [![Build Status](https://travis-ci.org/deb-s3/deb-s3.svg?branch=master)](https://travis-ci.org/deb-s3/deb-s3)
 
-**This repository is a fork of [krobertson/deb-s3](https://github.com/krobertson/deb-s3).**
+**This repository is a fork of [deb-s3/deb-s3](https://github.com/deb-s3/deb-s3).**
+
+It adds KMS-based signing of releases.
+
+-----------------
 
 `deb-s3` is a simple utility to make creating and managing APT repositories on
 S3.
@@ -98,7 +102,7 @@ Options:
       [--proxy-uri=PROXY_URI]                              # The URI of the proxy to send service requests through.
   -v, [--visibility=VISIBILITY]                            # The access policy for the uploaded files. Can be public, private, authenticated, or nil to avoid setting an ACL.
                                                            # Default: public
-      [--sign=SIGN]                                        # GPG Sign the Release file when uploading a package, or when verifying it after removing a package. Use --sign with your GPG key ID to use a specific key (--sign=6643C242C18FE05B).
+      [--sign=SIGN]                                        # GPG Sign the Release file when uploading a package, or when verifying it after removing a package. Use --sign with your GPG key ID to use a specific key (--sign=6643C242C18FE05B), or give an AWS KMS ARN to sign using KMS.
       [--gpg-options=GPG_OPTIONS]                          # Additional command line options to pass to GPG when signing.
   -e, [--encryption], [--no-encryption]                    # Use S3 server side encryption.
   -q, [--quiet], [--no-quiet]                              # Doesn't output information, just returns status appropriately.
@@ -281,6 +285,23 @@ Verifies that the files in the package manifests exist
         }
     ]
 }
+```
+
+## KMS Signing
+
+If `--sign` is given a value starting with `arn:aws:kms`, deb-s3 signs the
+`InRelease` and `Release.gpg` files using AWS KMS instead of GPG. RSA
+SIGN_VERIFY keys with RSASSA_PKCS1_V1_5 algorithms are required. The
+`kms-public-key` command extracts an ASCII-armored PGP-format public key for
+distribution to servers.
+
+Example (key creation is illustrative only):
+
+```console
+$ aws kms create-key --key-usage SIGN_VERIFY --key-spec RSA_4096
+$ aws kms create-alias --alias-name alias/deb-s3-signing --target-key-id <key-id>
+$ deb-s3 kms-public-key arn:aws:kms:REGION:ACCOUNT:key/KEY_ID > deb-s3-archive-keyring.asc
+$ deb-s3 upload --bucket my-bucket --sign arn:aws:kms:REGION:ACCOUNT:key/KEY_ID my-package.deb
 ```
 
 ## FAQ

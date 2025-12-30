@@ -85,6 +85,32 @@ class Deb::S3::Release
     template("release.erb").result(binding)
   end
 
+  def signing_with(keys)
+    return nil unless keys
+    kms, gpg = Deb::S3::Utils.signing_key.partition { |k| k.start_with?("arn:aws:kms") }
+
+    case kms.count
+    when 0
+      # Regular GPG
+      yield(proc { |detached, path|
+        key_param = gpg.any? ? "-u #{gpg.join(" -u ")}" : ""
+        args = detached ? "-b" : "-s --clearsign"
+        system("#{Deb::S3::Utils.gpg_provider} -a #{key_param} --digest-algo SHA256 #{Deb::S3::Utils.gpg_options} #{args} #{path}")
+      })
+    when 1
+      # Regular KMS
+      raise "Unable to mix GPG and KMS signing" if gpg.any?
+      signer = Deb::S3::Kms.new(kms.first)
+      yield(proc { |detached, path|
+        plaintext = File.read(path)
+        output = detached ? signer.sign_detached(plaintext) : signer.sign_cleartext(plaintext)
+        File.write("#{path}.asc", output)
+      })
+    else
+      raise "One KMS key only please"
+    end
+  end
+
   def write_to_s3
     # validate some other files are present
     if block_given?
@@ -101,9 +127,8 @@ class Deb::S3::Release
     s3_store(release_tmp.path, self.filename, 'text/plain; charset=utf-8', self.cache_control)
 
     # sign the file, if necessary
-    if Deb::S3::Utils.signing_key
-      key_param = Deb::S3::Utils.signing_key.any? ? "-u #{Deb::S3::Utils.signing_key.join(" -u ")}" : ""
-      if system("#{Deb::S3::Utils.gpg_provider} -a #{key_param} --digest-algo SHA256 #{Deb::S3::Utils.gpg_options} -s --clearsign #{release_tmp.path}")
+    signing_with(Deb::S3::Utils.signing_key) do |backend|
+      if backend.call(false, release_tmp.path)
         local_file = release_tmp.path+".asc"
         remote_file = "dists/#{@codename}/InRelease"
         yield remote_file if block_given?
@@ -113,7 +138,7 @@ class Deb::S3::Release
       else
         raise "Signing the InRelease file failed."
       end
-      if system("#{Deb::S3::Utils.gpg_provider} -a #{key_param} --digest-algo SHA256 #{Deb::S3::Utils.gpg_options} -b #{release_tmp.path}")
+      if backend.call(true, release_tmp.path)
         local_file = release_tmp.path+".asc"
         remote_file = self.filename+".gpg"
         yield remote_file if block_given?
@@ -123,7 +148,7 @@ class Deb::S3::Release
       else
         raise "Signing the Release file failed."
       end
-    else
+    end or begin
       # remove an existing Release.gpg, if it was there
       s3_remove(self.filename+".gpg")
     end
